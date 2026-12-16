@@ -1991,7 +1991,7 @@ function engineStop(){ if (engineNodes && AC){ try{ engineNodes.o.stop(); engine
    storage access is wrapped in try/catch, so a storage failure
    leaves the game running on in-memory state.
    ===================================================================== */
-var GAME_VERSION = "WC-1.0.1";
+var GAME_VERSION = "WC-1.0.2";
 var SAVE_KEY = "mc3d.save.v2";
 var SAVE_BAK_KEY = "mc3d.save.v2.bak";
 var ERRLOG_KEY = "mc3d.errlog";
@@ -16009,34 +16009,26 @@ var F6Earn = (function(){
    load (e.g. the chart rows a fresh profile's own first races
    write) never retroactively promotes anyone.
 
-   THE GATES (by the setup's effective completed-race count):
-     count 0   - the guided FIRST RACE only: setup leads with the
-                 racer pick and offers Standard Race vs Computer
-                 alone (see setupRace for the fixed terms).
-     count >= 1 (the second race onward) - difficulty selector,
-                 all tracks, Battle, split-screen, Grand Prix,
-                 Time Trials and online play unlock.
-     count >= 4 (the fifth race onward) - the passenger prompt,
-                 and the star outlines gate flag for Phase 4
-                 (window.__obStarOutlinesUnlocked + #tgrid
-                 dataset), unlock.
-     count >= 5 - a returning profile: the full setup, unchanged.
-   NEVER gated: the Power Mode toggle, the Little Driver toggle,
-   comfort settings and save export/import - none of them is
-   touched by this module.
-
-   THE TWO-HUMAN RULE: gating is per profile, applied to the
-   profile whose setup it is - but in a two-human setup (split-
-   screen, or a passenger arrangement) the unlocks of the MORE
-   experienced profile apply, so a parent playing with a fresh
-   child profile is never locked out of modes on the child's
-   account. setupCount() implements exactly that: solo it is the
-   picked profile's count; split-screen it is the max of the two
-   drivers' counts. (Online play is itself gated, and each device
-   gates on its own local profile there.)
-   A racer who is not a family profile (an animal pick) has no
-   counter of its own: its count is the device's best profile
-   count, so a fresh save is fresh and a family save is not.
+   THE GATES - REMOVED in WC-1.0.2 (John's direction): this
+   module originally hid setup features by completed-race count
+   (count 0 saw solo Standard Race on Grassy Plains only; online,
+   split-screen, Battle, Time Trials, Grand Prix, Free Drive,
+   Difficulty and the other five tracks unlocked at count >= 1;
+   the passenger prompt and star outlines at count >= 4). That
+   hiding is gone: unlocks() always reports tier1/tier2 open, so
+   a brand-new profile sees the full setup from first load,
+   exactly as an established profile does, and multiplayer is
+   available with any racer pick. What remains of this module is
+   only what hides nothing: the per-profile race counts (still
+   read by the cold-start guarantees and the First Race sticker),
+   the racer-first ordering and FIRST RACE label at count 0, and
+   the guided first race - which now applies only when the
+   player actually starts the default setup (Standard Race on
+   Grassy Plains) and never overrides a chosen track or mode.
+   setupCount() still reports the setup's effective count (the
+   max of the two drivers in a two-human setup; for a non-profile
+   animal pick, the device's best profile count), but it no
+   longer locks anything.
    ===================================================================== */
 var Onboarding = (function(){
   function S(){ try { return (typeof SaveStore !== "undefined" && SaveStore.data) ? SaveStore.data : null; } catch(e){ return null; } }
@@ -16099,9 +16091,27 @@ var Onboarding = (function(){
   }
   function unlocks(){
     var c = setupCount();
+    /* WC-1.0.2: the progressive-disclosure gates are REMOVED by
+       John's direction - the full setup is visible from first
+       load on any profile, with any racer pick: all three
+       "Who are you racing?" cards (solo / online / split-screen),
+       every race type (Standard, Battle, Time Trial, Grand Prix,
+       Free Drive, Paint Lap), all six tracks and Difficulty.
+       Multiplayer was never family-character-only in the engine;
+       it only looked that way because a count-0 profile had
+       #modeMp / #modeSplit hidden here (family devices carry
+       history / legacy promotion, so they never saw the gated
+       screen, while every fresh profile did). tier1/tier2 now
+       always read open so every consumer (this refresh, the
+       Free Drive / Paint Lap cards, the difficulty demotion
+       compose, the passenger offered checks and the star-outline
+       gate) sees the established-profile setup at any count.
+       The count itself is untouched: it still drives the
+       racer-first ordering, the FIRST RACE start label and the
+       guided-race check below, and no save field changes. */
     return { count: c,
-      tier1: c >= 1,   /* second race onward: difficulty, tracks, Battle, split, GP, TT, online */
-      tier2: c >= 4 }; /* fifth race onward: passenger prompt, star outlines */
+      tier1: true,
+      tier2: true };
   }
   function starOutlinesUnlocked(){ return unlocks().tier2; }
 
@@ -16112,6 +16122,14 @@ var Onboarding = (function(){
       if (window.__mpActive || window.__mpModeOn) return false;
       if (typeof splitOn !== "undefined" && splitOn) return false;
       if (typeof gpState !== "undefined" && gpState) return false;
+      /* WC-1.0.2: with the setup gates removed, a count-0 player
+         may pick any track or race type - the guided race must
+         never override that pick. It now applies only to the
+         default first-race setup it was built for (Standard Race
+         on Grassy Plains); any other track or mode the player
+         chose starts exactly as chosen. */
+      if (typeof raceMode !== "undefined" && raceMode !== "race") return false;
+      if (typeof selectedTrackId !== "undefined" && selectedTrackId !== "plains") return false;
     } catch(e){}
     return setupCount() === 0;
   }
