@@ -1991,7 +1991,7 @@ function engineStop(){ if (engineNodes && AC){ try{ engineNodes.o.stop(); engine
    storage access is wrapped in try/catch, so a storage failure
    leaves the game running on in-memory state.
    ===================================================================== */
-var GAME_VERSION = "WC-1.0.0";
+var GAME_VERSION = "WC-1.0.1";
 var SAVE_KEY = "mc3d.save.v2";
 var SAVE_BAK_KEY = "mc3d.save.v2.bak";
 var ERRLOG_KEY = "mc3d.errlog";
@@ -6308,10 +6308,16 @@ function rocketInput(r){
    steer magnitude above 0.85, the Task 1.2 shaped value) above
    55 km/h on the road builds charge at 45% per second - full in
    about 2.2 s. Releasing the steer (magnitude below 0.3) with at
-   least 35% charge fires a boost: the speed CAP rises by 9 km/h
-   for 1.1 s, the bonus decaying linearly to zero. 9 km/h in physics
+   least 35% charge fires a boost: the speed CAP rises by 34 km/h
+   for 2.5 s, the bonus decaying linearly to zero. 34 km/h in physics
    units: the speed scale is 116 km/h = BASE_MAX (34 u/s), so the
-   bonus is 9 * 34 / 116 = 2.64 u/s on the cap. This is a temporary
+   bonus is 34 * 34 / 116 = 9.97 u/s on the cap. (WC-1.0.1 retune:
+   the original spec numbers, +9 km/h for 1.1 s, measured only
+   ~0.2 s per strong lap against the spec's own 0.8-1.8 s band -
+   a spec expectation error, corrected by direction 17 Dec 2026.
+   The retuned numbers measure ~1.0 s per strong lap on the same
+   Plains reference-lap harness. Charge rate, minimum, grace and
+   drain are unchanged.) This is a temporary
    boost cap raise exactly like the existing boosts - BASE_MAX and
    every racer's base speed are untouched, and any human on any
    racer can earn it, so the fairness rule holds.
@@ -6334,8 +6340,8 @@ var CB_CHARGE_RATE = 0.45;   /* charge per second while cornering */
 var CB_DRAIN_RATE = 0.30;    /* charge per second lost off-condition */
 var CB_GRACE = 0.15;         /* drop-out grace, seconds */
 var CB_MIN = 0.35;           /* minimum charge that fires (inclusive) */
-var CB_DUR = 1.1;            /* boost duration, seconds */
-var CB_BONUS = 9 * 34 / 116; /* +9 km/h on the cap, in u/s (~2.64) */
+var CB_DUR = 2.5;            /* boost duration, seconds (WC-1.0.1: was 1.1) */
+var CB_BONUS = 34 * 34 / 116; /* +34 km/h on the cap, in u/s (~9.97) (WC-1.0.1: was +9) */
 var CB_SPARK_COLORS = [0xffd84a, 0xffe98a, 0xffc933, 0xfff6b0];
 function cbIsHuman(r){ return !!(r && (r.isPlayer || r.splitHuman || r.remote)); }
 function cbOtherBoostActive(r){
@@ -7426,7 +7432,7 @@ function updateRacer(r, dt, input){
   if (r.boostT > 0) maxS *= 1.45;
   /* F4 corner boost (Task 1.7): update the charge state from this
      frame's shaped steer, then raise the cap additively while the
-     boost runs - the full +9 km/h at the release, decaying linearly
+     boost runs - the full +34 km/h at the release, decaying linearly
      back to base over CB_DUR. Additive, not a multiplier, and it
      never touches BASE_MAX. */
   cornerBoostUpdate(r, dt, cbSteerIn);
@@ -8327,7 +8333,7 @@ function updateSlipstream(dt){
    Coins         | in-race turbo economy      | updateCoins pickup only (per-lap resetCoins + 24 s respawn) | the ONE conversion in updateCoins: 10 coins -> +1 turboCharges (never in timetrial); _evCoins feeds a recap line of text only | CLEAN
    Turbo charges | speed, earned by play      | the coin conversion above; timetrial starts with exactly 3 and earns no more | tryTurbo (humans) / aiInput + aiBattleInput charge spend (AI) - speed only, nothing else buys or sells them | CLEAN, single pool, capped (TURBO_CHARGE_CAP below)
    Start boost   | speed, earned by timing    | applyStartBoost rev judgement (perfect/good/none) | writes boostT only | CLEAN
-   Corner boost  | speed, earned by skill     | cornerBoostUpdate charge (humans only, never AI, never Battle) | its own cornerBoostT: additive +9 km/h cap raise, decaying; QUEUES behind boostT/starT/toadT/rocketT at release (cbOtherBoostActive) | CLEAN
+   Corner boost  | speed, earned by skill     | cornerBoostUpdate charge (humans only, never AI, never Battle) | its own cornerBoostT: additive +34 km/h cap raise, decaying over 2.5 s (WC-1.0.1 retune, was +9 km/h / 1.1 s); QUEUES behind boostT/starT/toadT/rocketT at release (cbOtherBoostActive) | CLEAN
    Boost pads    | speed, earned by line      | driving over a pad in updateRacer (Task 3.8: zone trigger, one per pass via padLatch) | writes boostT only (Math.max 0.9) plus padFloorT: a 104 km/h speed FLOOR for the same 0.9 s, set on trigger, ended early by a spin, an item slow, a wall hit or leaving the road - the floor never raises speed past 104 and the boost cap is the shared x1.45, so BASE_MAX is untouched | CLEAN
    Slipstream    | speed, earned by position  | updateSlipstream: ~1 s tucked behind a racer at speed | writes boostT only (Math.max 0.85) - the same shared timer as turbo/pads/start/drift | CLEAN
    Drift boost   | speed, earned by drifting  | drift release in updateRacer (driftCharge > 0.55) | writes boostT only (Math.max 0.85) | CLEAN
@@ -8344,7 +8350,7 @@ function updateSlipstream(dt){
    Math.max, so their durations never add - the longest wins - and
    while boostT > 0 the speed cap is a single x1.45 multiplier in
    updateRacer, never x1.45 per source. The corner boost is a
-   separate ADDITIVE cap raise (+9 km/h, decaying over 1.1 s) that
+   separate ADDITIVE cap raise (+34 km/h, decaying over 2.5 s) that
    queues behind an active boostT/starT/toadT/rocketT instead of
    stacking at release; the one overlap the queue cannot prevent
    is a fresh boostT fired DURING cornerBoostT (turbo, pad or
