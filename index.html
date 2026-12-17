@@ -2000,7 +2000,7 @@ function engineStop(){ if (engineNodes && AC){ try{ engineNodes.o.stop(); engine
    storage access is wrapped in try/catch, so a storage failure
    leaves the game running on in-memory state.
    ===================================================================== */
-var GAME_VERSION = "WC-1.0.4";
+var GAME_VERSION = "WC-1.0.5";
 var SAVE_KEY = "mc3d.save.v2";
 var SAVE_BAK_KEY = "mc3d.save.v2.bak";
 var ERRLOG_KEY = "mc3d.errlog";
@@ -19438,10 +19438,26 @@ window.__audio52 = {
    exactly as it did before this block existed.
 
    Intended sw.js behaviour (for the record, implemented in the repo
-   file at publish): cache-first for the page itself, the music files
-   and the stem files under the same directory; the cache name is
-   versioned with GAME_VERSION so a new build replaces the old cache
-   on activate; after the first visit the game works fully offline.
+   file at publish; rewritten in WC-1.0.5 after a stale-cache trap
+   kept one browser on a pre-1.0.2 build): document requests are
+   network-first with the cache as offline fallback, so a published
+   build reaches players on their next load; music, icons and the
+   manifest stay cache-first; the cache name is versioned with
+   GAME_VERSION, old caches are deleted on activate, and the worker
+   skipWaiting()s and clients.claim()s so it takes over at once.
+   After the first visit the game still works fully offline.
+
+   Game side, WC-1.0.5: every load asks the registration to check
+   for a newer worker (registration.update(), with updateViaCache
+   "none" so the check itself never reads sw.js from the HTTP
+   cache). When a new worker takes control of a page that already
+   had one, the page reloads once to land on the new build - but
+   only from the menu (home/setup): never mid-race, in countdown,
+   paused, on the results screen, or in a multiplayer lobby. If an
+   update lands during a race it is deferred and the reload happens
+   on the next return to the menu. A sessionStorage flag caps this
+   at one automatic reload per tab session, so it can never loop;
+   the very first install (no previous controller) never reloads.
 
    Guards, in order: 'serviceWorker' support; an http(s) URL on a real
    host (never a sandboxed preview origin, about:/blob:/data: page, or
@@ -19451,6 +19467,49 @@ window.__audio52 = {
    #errBox, no behaviour change.
    ============================================================ */
 (function(){
+  var RELOAD_KEY = "mc3d.swReloaded";
+  var hadController = false;   /* a worker already controlled this page at load */
+  var updatePending = false;   /* a newer worker has taken control */
+  var reloadDone = false;      /* this session's one automatic reload is spent */
+  var pollTimer = null;
+
+  function safeToReload(){
+    try {
+      /* menu covers home and every setup step; countdown, race,
+         paused and finished all mean a race is in progress or its
+         results are on screen - never interrupt those */
+      if (typeof state !== "undefined" && state !== "menu") return false;
+      /* a multiplayer lobby or live room must not be dropped either */
+      if (window.__mpActive) return false;
+      if (typeof mp !== "undefined" && mp && mp.phase && mp.phase !== "off") return false;
+    } catch(e){ return false; }
+    return true;
+  }
+  function reloadOnce(){
+    if (reloadDone) return;
+    try {
+      if (window.sessionStorage.getItem(RELOAD_KEY)) { reloadDone = true; return; }
+      window.sessionStorage.setItem(RELOAD_KEY, "1");
+    } catch(e){ /* storage unavailable: the in-memory flag below still caps this page */ }
+    reloadDone = true;
+    try { window.location.reload(); } catch(e){ /* silent */ }
+  }
+  function maybeReload(){
+    if (!updatePending || reloadDone) return;
+    if (!safeToReload()) return;   /* deferred: the poll retries until the menu */
+    updatePending = false;
+    if (pollTimer) { try { clearInterval(pollTimer); } catch(e){} pollTimer = null; }
+    reloadOnce();
+  }
+  function onControllerChange(){
+    try {
+      if (!hadController) { hadController = true; return; }  /* first install: nothing stale to escape */
+      updatePending = true;
+      maybeReload();
+      if (updatePending && !pollTimer) pollTimer = setInterval(maybeReload, 1000);
+    } catch(e){ /* silent */ }
+  }
+
   function registerSW(){
     try {
       if (!("serviceWorker" in navigator)) return;
@@ -19464,9 +19523,18 @@ window.__audio52 = {
       if (/\.(invalid|test|example|localhost)$/i.test(host)) return;
       /* sandboxed preview / embedded frames report an opaque origin */
       try { if (window.location.origin === "null") return; } catch(e){ return; }
+      try { hadController = !!navigator.serviceWorker.controller; } catch(e){}
+      try { navigator.serviceWorker.addEventListener("controllerchange", onControllerChange); } catch(e){}
       fetch("sw.js", { method: "HEAD", cache: "no-store" }).then(function(res){
         if (!res || !res.ok) return;
-        return navigator.serviceWorker.register("sw.js").catch(function(){ /* silent */ });
+        return navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(function(reg){
+          /* every load checks for a newer worker, not just the
+             browser's own once-a-day schedule */
+          try { if (reg && reg.update) reg.update().catch(function(){ /* silent */ }); } catch(e){}
+        }).catch(function(){
+          /* older engines may reject the options bag: one plain retry */
+          try { navigator.serviceWorker.register("sw.js").catch(function(){ /* silent */ }); } catch(e){}
+        });
       }).catch(function(){ /* sw.js absent or unreachable: silent by design */ });
     } catch(e){ /* registration must never break the game */ }
   }
