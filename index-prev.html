@@ -2000,7 +2000,7 @@ function engineStop(){ if (engineNodes && AC){ try{ engineNodes.o.stop(); engine
    storage access is wrapped in try/catch, so a storage failure
    leaves the game running on in-memory state.
    ===================================================================== */
-var GAME_VERSION = "WC-1.0.3";
+var GAME_VERSION = "WC-1.0.4";
 var SAVE_KEY = "mc3d.save.v2";
 var SAVE_BAK_KEY = "mc3d.save.v2.bak";
 var ERRLOG_KEY = "mc3d.errlog";
@@ -3281,7 +3281,7 @@ var TRACK_DEFS = [
     groundTex:"grass", groundCol:0xffffff, groundSize:680, water:false,
     roadCol:0xffffff, roadEmissive:0x000000, roadEI:0,
     edgeTex:"lava", edgeCol:0xffffff, edgeEmissive:0xff5a00, edgeEI:0.35,
-    offroadMul:0.27, scenery:"plains",
+    offroadMul:0.55, scenery:"plains",
     pts:[[-40,-205],[35,-208],[110,-198],[172,-172],[214,-122],[230,-58],[212,2],[246,58],[222,118],
          [172,162],[108,178],[58,242],[-38,258],[-122,240],[-152,180],[-192,128],[-212,72],[-218,10],
          [-238,-32],[-272,-52],[-288,-92],[-268,-128],[-230,-142],[-188,-182],[-118,-202]],
@@ -3301,7 +3301,7 @@ var TRACK_DEFS = [
     groundTex:"sand", groundCol:0xe8b878, groundSize:640, water:false,
     roadCol:0xd8b088, roadEmissive:0x000000, roadEI:0,
     edgeTex:"lava", edgeCol:0xd88a4a, edgeEmissive:0xff7a20, edgeEI:0.18,
-    offroadMul:0.27, scenery:"desert",
+    offroadMul:0.55, scenery:"desert",
     pts:[[-180,-40],[-110,-46],[-40,-40],[30,-48],[100,-42],[165,-30],[215,10],[228,70],[222,128],
          [150,160],[80,150],[30,185],[-40,205],[-115,185],[-170,140],[-205,80],[-215,20],[-205,-25]],
     branches:[ { a:[228,70], b:[80,150], inner:[[185,105],[140,128]] } ],
@@ -3316,7 +3316,7 @@ var TRACK_DEFS = [
     groundTex:"snow", groundCol:0xffffff, groundSize:640, water:false,
     roadCol:0xc8ccd4, roadEmissive:0x000000, roadEI:0,
     edgeTex:"snow", edgeCol:0xbfd4e6, edgeEmissive:0x000000, edgeEI:0,
-    offroadMul:0.27, scenery:"snow",
+    offroadMul:0.55, scenery:"snow",
     pts:[[-150,150],[-80,158],[-10,150],[60,158],[125,150],[175,110],[205,55],[188,-5],[225,-60],
          [205,-125],[150,-160],[80,-150],[15,-178],[-60,-186],[-125,-160],[-168,-105],[-150,-40],
          [-178,25],[-160,95]],
@@ -3333,7 +3333,7 @@ var TRACK_DEFS = [
     groundTex:"sand", groundCol:0xf2dd9a, groundSize:560, water:true,
     roadCol:0xe8d8b0, roadEmissive:0x000000, roadEI:0,
     edgeTex:"sand", edgeCol:0x7fa8bc, edgeEmissive:0x000000, edgeEI:0,
-    offroadMul:0.27, scenery:"beach",
+    offroadMul:0.55, scenery:"beach",
     pts:[[-170,-120],[-100,-132],[-30,-124],[40,-132],[110,-126],[170,-95],[205,-40],[188,25],
          [215,85],[185,150],[100,178],[35,138],[-35,160],[-105,142],[-165,100],[-195,35],
          [-178,-35],[-195,-85]],
@@ -3350,7 +3350,7 @@ var TRACK_DEFS = [
     groundTex:"grass", groundCol:0x86a860, groundSize:660, water:false,
     roadCol:0xb89a72, roadEmissive:0x000000, roadEI:0,
     edgeTex:"dirt", edgeCol:0x5a4632, edgeEmissive:0x000000, edgeEI:0,
-    offroadMul:0.27, scenery:"jungle",
+    offroadMul:0.55, scenery:"jungle",
     pts:[[-150,-160],[-80,-172],[-10,-162],[55,-175],[120,-160],[168,-115],[150,-55],[185,5],
          [160,70],[195,130],[140,175],[70,158],[10,190],[-60,172],[-120,190],[-175,150],
          [-155,85],[-190,25],[-162,-45],[-185,-105]],
@@ -3367,7 +3367,7 @@ var TRACK_DEFS = [
     groundTex:"rock", groundCol:0xffffff, groundSize:640, water:false,
     roadCol:0x8a6a52, roadEmissive:0xff5a00, roadEI:0.4,
     edgeTex:"lava", edgeCol:0xffffff, edgeEmissive:0xff5a00, edgeEI:0.5,
-    offroadMul:0.25, scenery:"volcano",
+    offroadMul:0.55, scenery:"volcano",
     pts:[[-175,60],[-105,72],[-35,64],[35,74],[105,66],[168,30],[195,-30],[168,-95],[195,-155],
          [140,-195],[65,-178],[0,-205],[-70,-190],[-135,-205],[-185,-160],[-160,-95],[-195,-35],
          [-168,15]],
@@ -5587,6 +5587,24 @@ function angDiff(a, b){
   while (d < -Math.PI) d += Math.PI*2;
   return d;
 }
+/* WC-1.0.4: the track's forward heading at a kart's position - the
+   centreline tangent, or the short-cut branch's own tangent when the
+   kart is on (or nearest) a branch, so a spin on a branch settles
+   facing along the branch. Battle has no track direction: null, and
+   the spin ends wherever it ends, exactly as before. */
+function trackForwardAng(info){
+  if (!info || raceMode === "battle") return null;
+  try {
+    if (info.onBranch && info.bNo >= 0 && branches[info.bNo] &&
+        branches[info.bNo].tans && branches[info.bNo].tans[info.bIdx]){
+      var bt = branches[info.bNo].tans[info.bIdx];
+      return Math.atan2(bt.x, bt.z);
+    }
+    var tg = tangents[info.idx];
+    if (tg) return Math.atan2(tg.x, tg.z);
+  } catch(e){}
+  return null;
+}
 
 function makeRacer(a, isPlayer, gridSlot){
   var mesh = buildKart(a);
@@ -7457,13 +7475,16 @@ function updateRacer(r, dt, input){
   if (r.spinT > 0) maxS *= 0.3;
   var offroad = (r.surface === "grass" || r.surface === "lava") && !coyoteRoad && r.noSlowT <= 0 && r.shellT <= 0 && r.flyT <= 0 && !rocketing && !r.gliding;
   if (offroad) r._evOffMs = (r._evOffMs || 0) + dt * 1000; /* F3 (Task 1.4): the cleanest-race fallback reads this */
-  /* off the road is a serious penalty now: grass tops out at about
-     27% of road speed (roughly 31 km/h against 116 on the road) and
-     the hazard band (lava / deep snow / shallows / mud) is worse
-     still, with heavy drag the moment you leave the road and weak
-     acceleration while you are out there. Road, kerbs, ramps and the
-     secret-shortcut surfaces are NOT punished. */
-  if (offroad) maxS *= (r.surface === "lava" ? 0.24 : (curTrack ? curTrack.offroadMul : 0.27));
+  /* off the road still costs, but WC-1.0.4 softened the grass:
+     it tops out at 55% of road speed (roughly 64 km/h against 116
+     on the road, up from 27% / 31 km/h) so an excursion is a cost,
+     not a near-stop. The hazard band (lava / deep snow / shallows /
+     mud) is unchanged and still clearly worse at 24% (about
+     28 km/h), and the heavy drag the moment you leave the road and
+     weak acceleration while you are out there are unchanged too.
+     Road, kerbs, ramps and the secret-shortcut surfaces are NOT
+     punished. */
+  if (offroad) maxS *= (r.surface === "lava" ? 0.24 : (curTrack ? curTrack.offroadMul : 0.55));
   /* underwater: about three-quarter road speed - a real cost, but
      the lagoon and the river are the intended route, not a hazard */
   if (r.surface === "water" && !rocketing) maxS *= 0.78;
@@ -7592,7 +7613,38 @@ function updateRacer(r, dt, input){
   }
   if (r.drifting) r.driftCharge = Math.min(r.driftCharge + dt, 1.4);
   if (r.wobbleT > 0) steer += Math.sin(raceTime*13 + r.gridSlot*2) * 0.55;
-  if (r.spinT > 0){ r.heading += dt*9; r.velAng = r.heading; }
+  if (r.spinT > 0){
+    /* WC-1.0.4: face forward after a spin. The spin itself is
+       unchanged - same duration, same speed penalty - but over its
+       last 0.45 s the heading eases from the spin onto the track's
+       forward direction at the kart's current position (branch
+       tangent on a short cut, centreline tangent elsewhere, grass
+       included), so control returns already pointing down the
+       track for human and AI alike. The spin's own rotation decays
+       away as the pull to forward strengthens, the per-frame turn
+       is capped so the settle never flicks, and the final frame
+       lands exactly on forward. Airborne or gliding, the spin runs
+       untouched: if it ends in the air there is no forced facing,
+       and if the kart lands still spinning the ease applies from
+       the landing. In the loop-de-loop this block never runs (the
+       loop path returns above with the heading already along the
+       loop), and Battle has no forward to face. */
+    var spinFwd = (!r.airborne && !r.gliding) ? trackForwardAng(info) : null;
+    if (spinFwd === null || r.spinT > 0.45){
+      r.heading += dt*9;
+    } else if (r.spinT <= dt){
+      r.heading = spinFwd;
+    } else {
+      var spinK = 1 - r.spinT / 0.45;
+      var spinFrom = r.heading;
+      r.heading += dt * 9 * (1 - spinK) * (1 - spinK);
+      r.heading = angLerp(r.heading, spinFwd, Math.min(1, dt * (4 + 16 * spinK * spinK)));
+      var spinStep = angDiff(r.heading, spinFrom), spinMaxStep = 12 * dt;
+      if (spinStep > spinMaxStep) r.heading = spinFrom + spinMaxStep;
+      else if (spinStep < -spinMaxStep) r.heading = spinFrom - spinMaxStep;
+    }
+    r.velAng = r.heading;
+  }
   else {
     r.heading += steer * turnRate * dt * (r.speed < 0 ? -1 : 1);
     var grip = r.drifting ? 2.2 : 7.5;
@@ -8207,7 +8259,13 @@ function aiInput(r, dt){
     for (var ct = 0; ct < DC.corner.length; ct++){
       if (corner > DC.corner[ct][0]){ target *= DC.corner[ct][1]; break; }
     }
-    if (r.surface === "grass" || r.surface === "lava") target = Math.min(target, 11);
+    /* WC-1.0.4: the AI's off-road pace target tracks the surface
+       cap it encodes - 19 sits just above the new grass cap
+       (0.55 x 34 = 18.7) exactly as 11 sat above the old one, so
+       the AI keeps its throttle on while recovering; the hazard
+       band keeps 11, above its unchanged 0.24 cap. */
+    if (r.surface === "grass") target = Math.min(target, 19);
+    else if (r.surface === "lava") target = Math.min(target, 11);
   }
   /* turbo on the straights, same boost the player gets; how brave
      the AI is about firing it, and how soon it can fire again, is
